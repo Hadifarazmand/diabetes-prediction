@@ -1,99 +1,43 @@
 
-# Diabetes Prediction Research Project
+# سامانه پیش‌بینی و غربالگری دیابت
 
-## Project Overview
+## معرفی پروژه
+این پروژه با استفاده از الگوریتم‌های یادگیری ماشین و داده‌های سلامت،
+سامانه‌ای برای پیش‌بینی و غربالگری اولیه دیابت ایجاد می‌کند.
 
-A machine learning research project for diabetes-related
-classification using two independent datasets.
+## ساختار پروژه
+- app.py: رابط کاربری Streamlit
+- requirements.txt: کتابخانه‌های موردنیاز
+- dataset: فایل داده‌های دیابت
+- src: توابع پردازش داده، آموزش و ارزیابی مدل‌ها
 
-The project compares multiple machine learning algorithms
-and evaluates their performance using a common test set.
+## الگوریتم‌ها
+1. Logistic Regression
+2. Decision Tree
+3. Random Forest
+4. Extra Trees
+5. HistGradientBoosting
 
-## Datasets
-
-### 1. CDC Diabetes Health Indicators
-
-Source:
-https://archive.ics.uci.edu/dataset/891/cdc+diabetes+health+indicators
-
-- 253,680 records
-- 21 predictor features in the commonly used binary version
-- Target: Diabetes_binary
-- 0 = No diabetes
-- 1 = Prediabetes or diabetes
-
-DOI:
-https://doi.org/10.24432/C53919
-
-### 2. Kaggle Diabetes Prediction Dataset
-
-Source:
-https://www.kaggle.com/datasets/iammustafatz/diabetes-prediction-dataset
-
-Expected columns:
-
-- gender
-- age
-- hypertension
-- heart_disease
-- smoking_history
-- bmi
-- HbA1c_level
-- blood_glucose_level
-- diabetes
-
-The data provenance and target-generation process
-must be investigated before making clinical claims.
-
-## Algorithms
-
-- Logistic Regression
-- Decision Tree
-- Random Forest
-- Extra Trees
-- Hist Gradient Boosting
-- XGBoost (optional)
-
-## Evaluation Metrics
-
+## معیارهای ارزیابی
 - Accuracy
 - Error Rate
 - Precision
 - Recall
 - F1 Score
-- ROC-AUC
-- PR-AUC
 - Balanced Accuracy
+- ROC-AUC
 - Confusion Matrix
 
-All algorithms are evaluated using the same stratified
-80/20 train-test split.
-
-## Important Research Notes
-
-The two datasets are trained and evaluated separately.
-They are not merged because their target definitions
-and feature sets are different.
-
-The CDC binary target represents prediabetes or diabetes,
-not diabetes alone.
-
-The Kaggle dataset includes HbA1c and blood glucose.
-A second experiment excludes these laboratory variables
-to investigate their influence and potential target leakage.
-
-The displayed predict_proba score is not a clinically
-calibrated probability.
-
-This application is for educational and research purposes
-and is not a medical diagnostic tool.
-
-## Run Locally
-
-Install dependencies:
-
+## نصب کتابخانه‌ها
+```bash
 pip install -r requirements.txt
+```
 
-Run:
-
+## اجرای برنامه
+```bash
 streamlit run app.py
+```
+
+## توضیح
+این سامانه صرفاً برای اهداف آموزشی و پژوهشی طراحی شده
+و خروجی آن تشخیص پزشکی محسوب نمی‌شود.
