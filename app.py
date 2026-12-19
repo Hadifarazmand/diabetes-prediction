@@ -1,402 +1,372 @@
-
+import time
+import warnings
 from pathlib import Path
-import hashlib
+
+import numpy as np
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
 
-from src.modeling import (
-    FEATURES, SCREENING_FEATURES, load_dataset, train_all_models,
-    train_single_model, evaluate_model, predict_patient, MODEL_NAMES
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    balanced_accuracy_score,
+    confusion_matrix,
+    ConfusionMatrixDisplay
 )
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "dataset" / "diabetes_prediction_dataset.csv"
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import (
+    RandomForestClassifier,
+    ExtraTreesClassifier,
+    GradientBoostingClassifier
+)
+
+warnings.filterwarnings("ignore")
+
+
+# ==================================================
+# 1. تنظیمات صفحه
+# ==================================================
 
 st.set_page_config(
-    page_title="سامانه هوشمند تحلیل دیابت",
+    page_title="سامانه پیش‌بینی دیابت",
     page_icon="🩺",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
+
+
+# ==================================================
+# 2. طراحی رابط کاربری و اصلاح رنگ‌ها
+# ==================================================
 
 st.markdown("""
 <style>
-html,body,.stApp {
-    font-family: Tahoma,Arial;
-    background:#f3f6f9;
-    color:#203647;
+
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Vazirmatn', sans-serif !important;
 }
-.block-container {
-    max-width:1200px;
-    padding-top:1.5rem;
+
+.stApp {
+    background-color: #F3F6FA;
+    color: #24364B;
 }
-[data-testid="stMarkdownContainer"] {
-    direction:rtl;
-    text-align:right;
+
+/* تیترها */
+
+.stApp h1,
+.stApp h2,
+.stApp h3,
+.stApp h4,
+.stApp h5 {
+    color: #17365D !important;
+    font-family: 'Vazirmatn', sans-serif !important;
+    font-weight: 800 !important;
 }
-h1,h2,h3 {color:#173b57;}
-[data-testid="stSidebar"] {background:#173b57;}
-[data-testid="stSidebar"] * {color:white;}
-.stButton>button {
-    background:#087f78;
-    color:white;
-    border:0;
-    border-radius:10px;
-    font-weight:bold;
-    min-height:42px;
+
+/* متن‌های معمولی */
+
+.stApp [data-testid="stMarkdownContainer"] p {
+    color: #26394F;
 }
+
+.stApp label {
+    color: #24364B !important;
+    font-weight: 600 !important;
+}
+
+/* منوی کناری */
+
+section[data-testid="stSidebar"] {
+    background-color: #142D4E !important;
+}
+
+section[data-testid="stSidebar"] * {
+    color: #FFFFFF !important;
+    font-family: 'Vazirmatn', sans-serif !important;
+}
+
+section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+    color: #FFFFFF !important;
+}
+
+/* سربرگ */
+
+.hero {
+    background: linear-gradient(120deg, #142D4E, #176B87);
+    padding: 27px;
+    border-radius: 16px;
+    margin-bottom: 25px;
+}
+
+.hero-title {
+    color: #FFFFFF !important;
+    font-size: 27px;
+    font-weight: 800;
+}
+
+.hero-description {
+    color: #EAF4FA !important;
+    margin-top: 12px;
+    font-size: 14px;
+}
+
+/* کارت‌های آماری */
+
+div[data-testid="stMetric"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #DCE5EF;
+    padding: 18px;
+    border-radius: 14px;
+    box-shadow: 0 3px 12px rgba(20,45,78,0.05);
+}
+
+div[data-testid="stMetricLabel"],
+div[data-testid="stMetricLabel"] p {
+    color: #43566D !important;
+}
+
+div[data-testid="stMetricValue"],
+div[data-testid="stMetricValue"] div {
+    color: #17365D !important;
+    font-weight: 800 !important;
+}
+
+/* ورودی‌های متنی و عددی */
+
+.stApp input,
+.stApp textarea {
+    background-color: #FFFFFF !important;
+    color: #17365D !important;
+    -webkit-text-fill-color: #17365D !important;
+    border: 1px solid #B8C9D9 !important;
+    border-radius: 9px !important;
+    font-family: 'Vazirmatn', sans-serif !important;
+}
+
+/* فهرست‌های انتخابی */
+
+.stApp [data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #17365D !important;
+    border-color: #B8C9D9 !important;
+}
+
+.stApp [data-baseweb="select"] span,
+.stApp [data-baseweb="select"] div,
+.stApp [data-baseweb="select"] input {
+    color: #17365D !important;
+    -webkit-text-fill-color: #17365D !important;
+}
+
+.stApp [data-baseweb="select"] svg {
+    fill: #17365D !important;
+    color: #17365D !important;
+}
+
+/* منوی بازشونده */
+
+div[data-baseweb="popover"],
+div[data-baseweb="menu"],
+ul[data-testid="stSelectboxVirtualDropdown"] {
+    background-color: #FFFFFF !important;
+}
+
+div[data-baseweb="popover"] *,
+div[data-baseweb="menu"] *,
+ul[data-testid="stSelectboxVirtualDropdown"] * {
+    color: #17365D !important;
+    -webkit-text-fill-color: #17365D !important;
+    font-family: 'Vazirmatn', sans-serif !important;
+}
+
+li[role="option"] {
+    background-color: #FFFFFF !important;
+    color: #17365D !important;
+}
+
+li[role="option"]:hover {
+    background-color: #E5F1FA !important;
+}
+
+li[aria-selected="true"] {
+    background-color: #DCECF7 !important;
+    color: #17365D !important;
+}
+
+/* فرم بیمار */
+
+div[data-testid="stForm"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #DCE5EF;
+    border-radius: 15px;
+    padding: 20px;
+}
+
+/* دکمه‌ها */
+
+.stButton > button,
+.stFormSubmitButton > button {
+    background-color: #176B87 !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-weight: 700;
+    font-family: 'Vazirmatn', sans-serif !important;
+}
+
+.stButton > button p,
+.stFormSubmitButton > button p {
+    color: #FFFFFF !important;
+}
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background-color: #10536B !important;
+    color: #FFFFFF !important;
+}
+
+/* پیام‌های عمومی راهنما */
+
+div[data-testid="stAlert"] {
+    background-color: #E5F1FA !important;
+    border: 1px solid #B8D6E9 !important;
+    border-radius: 10px !important;
+}
+
+div[data-testid="stAlert"] p,
+div[data-testid="stAlert"] span,
+div[data-testid="stAlert"] div {
+    color: #17365D !important;
+}
+
+/* پیام اختصاصی انتظار برای مشاهده آمار */
+
+.info-white {
+    background-color: #176B87 !important;
+    border: 1px solid #176B87;
+    border-radius: 10px;
+    padding: 15px;
+    color: #FFFFFF !important;
+    font-weight: 600;
+    line-height: 2;
+}
+
+.info-white * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+/* نتیجه اختصاصی مدل */
+
+.result-white {
+    background-color: #176B87 !important;
+    border: 1px solid #176B87;
+    border-radius: 12px;
+    padding: 18px;
+    margin: 12px 0;
+    color: #FFFFFF !important;
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 2;
+}
+
+.result-white * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+/* کادر راهنما */
+
+.notice {
+    background-color: #E5F1FA !important;
+    border-right: 5px solid #176B87;
+    border-radius: 10px;
+    padding: 16px;
+    color: #17365D !important;
+    line-height: 2;
+    margin: 12px 0;
+}
+
+.notice b {
+    color: #102C4C !important;
+}
+
+/* کادر موفقیت */
+
+.success-box {
+    background-color: #E5F5EC !important;
+    border-right: 5px solid #198754;
+    border-radius: 10px;
+    padding: 17px;
+    color: #14532D !important;
+    line-height: 2;
+}
+
+.success-box b {
+    color: #14532D !important;
+}
+
+/* کادر هشدار */
+
+.warning-box {
+    background-color: #FFF3DF !important;
+    border-right: 5px solid #E59B27;
+    border-radius: 10px;
+    padding: 17px;
+    color: #754C00 !important;
+    line-height: 2;
+}
+
+.warning-box b {
+    color: #754C00 !important;
+}
+
+/* جدول */
+
+div[data-testid="stDataFrame"] {
+    background-color: #FFFFFF !important;
+    border-radius: 12px;
+}
+
+/* بخش‌های بازشونده */
+
+details {
+    background-color: #FFFFFF;
+    border: 1px solid #DCE5EF;
+    border-radius: 10px;
+    padding: 8px;
+}
+
+details summary {
+    color: #17365D !important;
+    font-weight: 700;
+}
+
+/* جداکننده */
+
+hr {
+    border-color: #DCE5EF;
+}
+
+/* راهنمای کوچک */
+
+.stCaption,
+[data-testid="stCaptionContainer"] {
+    color: #52657D !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
-
-
-@st.cache_data(show_spinner=False)
-def get_data(file_hash):
-    return load_dataset(DATA_PATH)
-
-
-def show_header():
-    st.markdown("""
-    <div style="
-        background:linear-gradient(120deg,#173b57,#087f78);
-        padding:26px;
-        border-radius:18px;
-        text-align:right;
-        direction:rtl;">
-        <h1 style="color:white;margin:0">
-            سامانه هوشمند تحلیل و غربالگری دیابت
-        </h1>
-        <p style="color:#eaf7f7;margin-top:8px">
-            تحلیل داده‌های سلامت با الگوریتم‌های یادگیری ماشین
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
-
-
-def show_patient_result(prediction, probability):
-    if prediction == 1:
-        st.error("نتیجه مدل: احتمال دیابت وجود دارد.")
-    else:
-        st.success("نتیجه مدل: دیابت پیش‌بینی نشد.")
-
-    if probability is not None:
-        st.metric(
-            "احتمال پیش‌بینی‌شده برای کلاس دیابت",
-            f"{probability:.2f}%"
-        )
-
-    st.warning(
-        "این خروجی صرفاً پژوهشی است و تشخیص پزشکی محسوب نمی‌شود."
-    )
-
-
-show_header()
-
-with st.sidebar:
-    st.title("🩺 پنل دیابت")
-    page = st.radio(
-        "انتخاب بخش",
-        [
-            "تحلیل اطلاعات بیمار",
-            "تحلیل الگوریتم‌ها",
-            "درباره پروژه"
-        ]
-    )
-
-
-if not DATA_PATH.exists():
-    st.error(
-        "فایل دیتاست پیدا نشد. آن را با نام "
-        "diabetes_prediction_dataset.csv داخل پوشه dataset قرار دهید."
-    )
-    st.stop()
-
-
-file_hash = hashlib.sha256(DATA_PATH.read_bytes()).hexdigest()
-
-try:
-    df = get_data(file_hash)
-except Exception as exc:
-    st.error(f"خطا در خواندن دیتاست: {exc}")
-    st.stop()
-
-
-# ---------------------------------------------------------
-# تحلیل اطلاعات بیمار
-# ---------------------------------------------------------
-
-if page == "تحلیل اطلاعات بیمار":
-
-    st.header("تحلیل اطلاعات بیمار")
-
-    mode = st.radio(
-        "نوع تحلیل",
-        [
-            "غربالگری اولیه (بدون آزمایش)",
-            "تحلیل کامل (با آزمایش)"
-        ]
-    )
-
-    features = (
-        SCREENING_FEATURES
-        if mode.startswith("غربالگری")
-        else FEATURES
-    )
-
-    algorithm = st.selectbox("الگوریتم", MODEL_NAMES)
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        gender = st.selectbox(
-            "جنسیت",
-            ["Female", "Male", "Other"],
-            format_func=lambda x: {
-                "Female": "زن",
-                "Male": "مرد",
-                "Other": "سایر"
-            }[x]
-        )
-
-        age = st.number_input(
-            "سن", 0.0, 100.0, 35.0, 1.0
-        )
-
-        hypertension = st.selectbox(
-            "فشار خون بالا",
-            [0, 1],
-            format_func=lambda x: "بله" if x else "خیر"
-        )
-
-        heart = st.selectbox(
-            "سابقه بیماری قلبی",
-            [0, 1],
-            format_func=lambda x: "بله" if x else "خیر"
-        )
-
-    with c2:
-        smoking = st.selectbox(
-            "سابقه مصرف دخانیات",
-            [
-                "never",
-                "No Info",
-                "current",
-                "former",
-                "ever",
-                "not current"
-            ],
-            format_func=lambda x: {
-                "never": "هرگز",
-                "No Info": "نامشخص",
-                "current": "در حال حاضر",
-                "former": "در گذشته",
-                "ever": "در طول عمر",
-                "not current": "در حال حاضر خیر"
-            }[x]
-        )
-
-        bmi = st.number_input(
-            "شاخص توده بدنی (BMI)",
-            10.0, 80.0, 25.0, 0.1
-        )
-
-    patient = {
-        "gender": gender,
-        "age": age,
-        "hypertension": hypertension,
-        "heart_disease": heart,
-        "smoking_history": smoking,
-        "bmi": bmi
-    }
-
-    if mode.startswith("تحلیل کامل"):
-
-        a, b = st.columns(2)
-
-        with a:
-            patient["HbA1c_level"] = st.number_input(
-                "HbA1c",
-                3.0, 20.0, 5.5, 0.1
-            )
-
-        with b:
-            patient["blood_glucose_level"] = st.number_input(
-                "قند خون (mg/dL)",
-                50, 500, 100, 1
-            )
-
-    if st.button("تحلیل اطلاعات بیمار", use_container_width=True):
-
-        with st.spinner("در حال آموزش مدل و تحلیل..."):
-
-            model = train_single_model(
-                df,
-                algorithm,
-                features
-            )
-
-            prediction, probability = predict_patient(
-                model,
-                patient,
-                features
-            )
-
-        show_patient_result(prediction, probability)
-
-
-# ---------------------------------------------------------
-# تحلیل و مقایسه الگوریتم‌ها
-# ---------------------------------------------------------
-
-elif page == "تحلیل الگوریتم‌ها":
-
-    st.header("آموزش و مقایسه الگوریتم‌ها")
-
-    mode = st.radio(
-        "مجموعه ویژگی",
-        [
-            "غربالگری اولیه (بدون آزمایش)",
-            "تحلیل کامل (با آزمایش)"
-        ]
-    )
-
-    features = (
-        SCREENING_FEATURES
-        if mode.startswith("غربالگری")
-        else FEATURES
-    )
-
-    if st.button(
-        "آموزش و ارزیابی همه الگوریتم‌ها",
-        use_container_width=True
-    ):
-
-        with st.spinner("مدل‌ها در حال آموزش هستند..."):
-
-            results, models, X_test, y_test = train_all_models(
-                df,
-                features
-            )
-
-            st.session_state["eval_pack"] = (
-                mode,
-                results,
-                models,
-                X_test,
-                y_test
-            )
-
-    pack = st.session_state.get("eval_pack")
-
-    if pack and pack[0] == mode:
-
-        _, results, models, X_test, y_test = pack
-
-        st.subheader("جدول مقایسه")
-
-        st.dataframe(
-            results.style.format(
-                "{:.2f}",
-                subset=[
-                    c for c in results.columns
-                    if c != "الگوریتم"
-                ]
-            ),
-            use_container_width=True,
-            hide_index=True
-        )
-
-        selected = st.selectbox(
-            "مدل برای مشاهده ماتریس درهم‌ریختگی",
-            results["الگوریتم"].tolist()
-        )
-
-        metrics, pred = evaluate_model(
-            models[selected],
-            X_test,
-            y_test,
-            return_predictions=True
-        )
-
-        cm = metrics["confusion_matrix"]
-
-        fig, ax = plt.subplots(figsize=(5, 4))
-
-        im = ax.imshow(cm, cmap="GnBu")
-
-        ax.set_xticks(
-            [0, 1],
-            ["No diabetes", "Diabetes"]
-        )
-
-        ax.set_yticks(
-            [0, 1],
-            ["No diabetes", "Diabetes"]
-        )
-
-        ax.set_xlabel("Predicted")
-        ax.set_ylabel("Actual")
-        ax.set_title(f"Confusion Matrix - {selected}")
-
-        for i in range(2):
-            for j in range(2):
-                ax.text(
-                    j, i, str(cm[i][j]),
-                    ha="center",
-                    va="center",
-                    fontweight="bold"
-                )
-
-        fig.colorbar(im, ax=ax)
-        st.pyplot(fig)
-        plt.close(fig)
-
-        st.subheader("معیارهای مدل انتخاب‌شده")
-
-        st.json({
-            k: v
-            for k, v in metrics.items()
-            if k != "confusion_matrix"
-        })
-
-    else:
-        st.info(
-            "برای مشاهده نتایج، ابتدا دکمه آموزش و ارزیابی را انتخاب کنید."
-        )
-
-
-# ---------------------------------------------------------
-# درباره پروژه
-# ---------------------------------------------------------
-
-else:
-
-    st.header("درباره پروژه")
-
-    st.markdown("""
-    این پروژه با هدف طراحی سامانه پژوهشی پیش‌بینی و غربالگری دیابت
-    انجام شده است.
-
-    داده‌ها شامل سن، جنسیت، فشارخون، بیماری قلبی،
-    سابقه دخانیات، BMI، HbA1c و قند خون هستند.
-
-    الگوریتم‌های مورد استفاده:
-
-    - رگرسیون لجستیک
-    - درخت تصمیم
-    - جنگل تصادفی
-    - Extra Trees
-    - HistGradientBoosting
-
-    معیارهای ارزیابی:
-
-    - Accuracy
-    - Error Rate
-    - Precision
-    - Recall
-    - F1
-    - Balanced Accuracy
-    - ROC-AUC
-
-    **هشدار:** این برنامه ابزار آموزشی و پژوهشی است و
-    برای تشخیص یا تصمیم درمانی استفاده نمی‌شود.
-    """)
